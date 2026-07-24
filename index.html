@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Оценка ответов на вопросы</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            overflow: hidden; /* Prevent scrolling during swipe */
+            touch-action: pan-y; /* Allow vertical scroll if needed, but control horizontal */
+        }
+
+        /* 3D Flip Card Styles */
+        .perspective-1000 {
+            perspective: 1000px;
+        }
+
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1);
+            transform-style: preserve-3d;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+            border-radius: 1.5rem;
+        }
+
+        .card.is-flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+            border-radius: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            background-color: white;
+            overflow: hidden;
+            border: 1px solid #e5e7eb;
+        }
+
+        .card-back {
+            transform: rotateY(180deg);
+            background-color: #f8fafc;
+        }
+
+        /* Swipe Animations */
+        .swipe-left {
+            transform: translateX(-150vw) rotate(-30deg) !important;
+            opacity: 0;
+            transition: all 0.5s ease-out;
+        }
+
+        .swipe-right {
+            transform: translateX(150vw) rotate(30deg) !important;
+            opacity: 0;
+            transition: all 0.5s ease-out;
+        }
+
+        .card {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+            transition: transform 0.2s ease, opacity 0.2s ease;
+            will-change: transform;
+            touch-action: none; /* Crucial for custom swipe */
+        }
+
+        .card:active {
+            cursor: grabbing;
+        }
+
+        /* Scrollbar for long answers */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background-color: #cbd5e1;
+            border-radius: 20px;
+        }
+
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3b82f6;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col items-center justify-center text-slate-800">
+
+    <div id="app" class="relative w-full max-w-md h-full flex flex-col items-center justify-center p-4">
+        
+        <!-- Screen 1: Intro -->
+        <div id="intro-screen" class="flex flex-col items-center text-center bg-white p-8 rounded-3xl shadow-lg z-10">
+            <div class="w-16 h-16 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-3xl mb-4">
+                <i class="fa-solid fa-graduation-cap"></i>
+            </div>
+            <h1 class="text-2xl font-bold mb-4">Оценка качества ответов</h1>
+            <p class="text-slate-600 mb-6 leading-relaxed">
+                Помогите нам оценить качество ответов на вопросы преподавателей.<br><br>
+                👆 <b>Кликните</b> по карточке, чтобы перевернуть её и прочитать ответ.<br>
+                👉 <b>Свайп вправо</b> (или зеленая кнопка) — ответ хороший и понятный.<br>
+                👈 <b>Свайп влево</b> (или красная кнопка) — ответ плохой, неполный или непонятный.
+            </p>
+            <button id="start-btn" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-full transition-colors w-full">
+                Начать оценку
+            </button>
+        </div>
+
+        <!-- Screen 2: Voting Area -->
+        <div id="voting-screen" class="hidden flex-col items-center w-full h-full pt-8 pb-4">
+            
+            <!-- Progress -->
+            <div class="w-full flex justify-between items-center mb-4 px-4 text-sm font-medium text-slate-500">
+                <span id="progress-text">Вопрос 1 из 23</span>
+                <div class="w-1/2 bg-slate-200 rounded-full h-2">
+                    <div id="progress-bar" class="bg-blue-600 h-2 rounded-full" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- Card Stack -->
+            <div id="card-stack" class="relative w-full h-[60vh] max-h-[500px] perspective-1000 mb-8 mt-2">
+                <!-- Card is injected via JS -->
+            </div>
+
+            <!-- Controls -->
+            <div class="flex justify-center items-center gap-6 mt-auto">
+                <button id="btn-dislike" class="w-16 h-16 bg-white rounded-full shadow-md flex items-center justify-center text-red-500 text-2xl border border-slate-100 hover:bg-red-50 hover:scale-105 transition-all">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+                <button id="btn-flip" class="w-12 h-12 bg-white rounded-full shadow-sm flex items-center justify-center text-blue-500 text-lg border border-slate-100 hover:bg-blue-50 transition-colors">
+                    <i class="fa-solid fa-rotate"></i>
+                </button>
+                <button id="btn-like" class="w-16 h-16 bg-white rounded-full shadow-md flex items-center justify-center text-green-500 text-2xl border border-slate-100 hover:bg-green-50 hover:scale-105 transition-all">
+                    <i class="fa-solid fa-heart"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Screen 3: Results / Leaderboard -->
+        <div id="results-screen" class="hidden flex-col items-center w-full h-full pt-8 pb-4">
+            <h2 class="text-2xl font-bold mb-2">Голосование завершено!</h2>
+            <p class="text-slate-500 mb-6">Спасибо за ваш вклад. Вот текущий рейтинг ответов:</p>
+            
+            <div id="results-loader" class="flex flex-col items-center mt-10">
+                <div class="loader mb-4"></div>
+                <p class="text-slate-500">Подсчет результатов...</p>
+            </div>
+
+            <div id="results-list" class="w-full flex-1 overflow-y-auto custom-scrollbar pr-2 pb-10 space-y-4 hidden">
+                <!-- Results injected via JS -->
+            </div>
+        </div>
+
+        <!-- Error Modal -->
+        <div id="error-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50">
+            <div class="bg-white p-6 rounded-2xl max-w-sm text-center">
+                <i class="fa-solid fa-triangle-exclamation text-red-500 text-4xl mb-4"></i>
+                <h3 class="text-lg font-bold mb-2">Произошла ошибка</h3>
+                <p id="error-message" class="text-slate-600 mb-4">Не удалось подключиться к базе данных.</p>
+                <button id="close-error" class="bg-blue-600 text-white py-2 px-6 rounded-full">Понятно</button>
+            </div>
+        </div>
+
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, getDocs, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Environment variables provided by Canvas
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-mmt-app';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        let db, auth, currentUser;
+
+        // The Q&A Data
+        const qaData = [
+            { id: 1, category: "Новые уроки/контент", q: "Когда появятся уроки с актуальными темами и без полного участия AI?", a: "В этом квартале тестируем новые методы создания уроков. Будут уроки для учеников высокого уровня по актуальным темам. Вы можете предлагать свои идеи в соответствующем канале ММТ. AI используется как инструмент, но человек контролирует весь процесс — уроки создаются с участием преподавателя." },
+            { id: 2, category: "Новые уроки/контент", q: "Можно ли (реально) добавить программу по математике американской и европейской программы? или такой нет..?", a: "В данный момент пока не планируется. Весь текущий материал платформы охватывает именно программу в российских школах." },
+            { id: 3, category: "Новые уроки/контент", q: "Мне лично хочется при обучении английскому иметь больше культурологических уроков по искусству, литературе, музыке, кино.", a: "С этой задачей поможет справиться ии-генератор карточек в уроке. Даже если там не все карточки получаются качественными, часть из них получаются интересными и полезными. Важно пробовать задавать тему через разные формулировки, обычно более детальные лучше срабатывают." },
+            { id: 4, category: "Новые уроки/контент", q: "Можно ли сохранить или развить формат Warm up?", a: "Инструмент показывает хорошие результаты, поэтому мы будем развивать его дальше.\n- Разделение по уровням сложности (низкий, средний, высокий).\n- Разделение для разных возрастных групп.\n- Добавляются новые форматы для взрослых и детей." },
+            { id: 5, category: "Новые уроки/контент", q: "я попробовала делать ИИ уроки на конкретную тему и под нужный уровень, но там иногда бывают смысловые небольшие ошибки в предложениях) вопрос, есть ли перспектива лучшей работы ИИ в составлении заданий?", a: "Да, в процессе. В рамках этой работы мы:\n— внедрили генерацию аудиомонологов и диалогов;\n— добавили генерацию изображений;\n— разрабатываем инструмент, который поможет ИИ самостоятельно подбирать типы упражнений;\n— связываем карточки между собой для целостного урока;\n— добавляем внутренние проверки качества.\nТеперь ждем этапа технического внедрения." },
+            { id: 6, category: "Новые уроки/контент", q: "Можно ли создать курс по collocations?", a: "Да, в этом квартале тестируем создание уроков разных форматов, включая collocations. Ваши пожелания можно оставить в чате или форме. Если уроки будут востребованы, инициатива масштабируется." },
+            { id: 7, category: "Новые уроки/контент", q: "было бы здорово добавить уроки по грамматическим темам на все уровни. Некоторые уроки повторяются...", a: "пока в планах нет пополнения New Grammar, однако, возможно, будут создаваться новые продукты, где будут созданы новые грам.уроки по всем основным темам в рамках этих новых курсов. Но пока ставки в планировании не утверждены на следующие полгода, поэтому более точная информация появится чуть позже." },
+            { id: 8, category: "Отмены и переносы", q: "Замена преподавателя. Прошу указывать, с какого числа вступает замена.", a: "Замена действует на период перерыва преподавателя, в те же дни и часы, к которым привык ученик. Даты отображаются на баннере в личном кабинете." },
+            { id: 9, category: "Отмены и переносы", q: "Ученики внезапно отменяют уроки или не выходят на занятие. Планируются ли изменения в политике отмен?", a: "Был эксперимент по лимитам отмен и переносов — снизил количество непосещённых уроков. Новых экспериментов пока не планируется. Учителя, активно взаимодействующие с учениками, сами планируют компенсацию пропущенных уроков." },
+            { id: 10, category: "Будущее", q: "Есть ли у школы онлайн-колледж? просто для интереса хотел спросить", a: "Есть оффлайн-колледжи в городах - например в Чебоксарах, которые открыло подразделение которым занимается Георгий Соловьев, сооснователь Skyeng." },
+            { id: 11, category: "Будущее", q: "Есть ли идеи у \"Скаенг\" создать оффлайн-школы?", a: "Пока только оффлайн-колледжи." },
+            { id: 12, category: "Будущее", q: "Что сейчас в приоритете школы? Если контент не обновляется, привлечение реализовано, новых направлений не предвидется…", a: "Контент обновляется, привлечение новых учеников стабилизировалась, но не до конца, новые направления запускаются. В приоритете - рост Лайфтайма Ученика в школе. Это ключевое." },
+            { id: 13, category: "Будущее", q: "Есть ли апдейты по теме нового закона РФ, который вступает в силу с 1 октября?", a: "Наши юристы следят за развитием ситуации. На данном этапе к нам данный закон не применим. Если появится новая информация, то мы обязательно сообщим." },
+            { id: 14, category: "Будущее", q: "Мои ученики интересуются почему нет олимпиад в нашей школе для обучающихся. Они бы поучавствовали.", a: "Хорошая идея, записали." },
+            { id: 15, category: "Обучение", q: "Можно ли провести повторно встречу по Final Feedback и узнать лучшие практики?", a: "Пока новых встреч не планируем. Но есть статья с записью вебинара: Final Feedback." },
+            { id: 16, category: "Обучение", q: "По поводу обучения преподавателей: подскажите, что у нас с получением дипломов ДПО?", a: "Вы можете получить диплом в офисе по заполненной заявке. На данный момент это единственный способ получения физической версии диплома на данный момент." },
+            { id: 17, category: "Направления", q: "Планируется ли возобновить совмещение работы во взрослом направлении и детском одновременно?", a: "Действительно не все направления детские и взрослые можно совместить технически. В каждом отдельном случае лучше написать в ТС и уточнить." },
+            { id: 18, category: "Направления", q: "Как перейти в Premium и чем отличается от экзаменов?", a: "Набора в детский Premium нет, так как поток учеников небольшой. Большинство выбирает подготовку к экзаменам." },
+            { id: 19, category: "Вознаграждение", q: "Работаю с 2019 года. Вознаграждение не изменилось, а нагрузка и требования выросли.", a: "Спасибо, что вы с нами уже 7 лет. Мы ценим вашу стабильность и высокие результаты. Осенние изменения в модели вознаграждений позволят вам увеличить доход." },
+            { id: 20, category: "Вознаграждение", q: "Почему выплаты приходят с опозданием, а стоимость урока для ученика выросла, но оплата преподавателю — нет?", a: "- Вы можете написать Максиму Титову через Mattermost и уточнить, когда была эта задержка. За 14 лет работы задержка была один раз в 2022 году. Сейчас все точно в срок.\n- Цена для ученика включает рекламу, продажи, поддержку и сервисы. Рост цены не означает автоматического изменения вознаграждения преподавателя." },
+            { id: 21, category: "Уведомления", q: "Когда уведомление об обратной связи появится на главном экране?", a: "Сейчас тестируется детский раздел. Напоминание об отчёте интегрируется в программу курса." },
+            { id: 22, category: "Преподаватели", q: "Знают ли ученики о методических комьюнити учителей?", a: "Про это учеников не информируют, так как это не связано с потребностями ученика" },
+            { id: 23, category: "Преподаватели", q: "Скажите, пожалуйста, сколько сейчас учителей физики в школе? если можно", a: "80" }
+        ];
+
+        // State variables
+        let currentIndex = 0;
+        let isFlipped = false;
+        let isAnimating = false;
+        let startX, startY, currentX, currentY;
+        let isDragging = false;
+        let startTime = 0;
+        let currentCardElement = null;
+
+        // DOM Elements
+        const screens = {
+            intro: document.getElementById('intro-screen'),
+            voting: document.getElementById('voting-screen'),
+            results: document.getElementById('results-screen')
+        };
+        const cardStack = document.getElementById('card-stack');
+        const progressText = document.getElementById('progress-text');
+        const progressBar = document.getElementById('progress-bar');
+        const errorModal = document.getElementById('error-modal');
+        const errorMessage = document.getElementById('error-message');
+
+        async function initApp() {
+            try {
+                if (!firebaseConfig) {
+                    throw new Error("Конфигурация Firebase не найдена. Приложение работает в режиме предпросмотра без сохранения данных.");
+                }
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                // Auth
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                currentUser = auth.currentUser;
+                console.log("Успешная авторизация. ID:", currentUser.uid);
+
+            } catch (error) {
+                console.error("Firebase init error:", error);
+                showError(error.message);
+                // We allow the app to run locally without DB for testing if config is missing
+            }
+
+            document.getElementById('start-btn').addEventListener('click', startVoting);
+            document.getElementById('btn-like').addEventListener('click', () => handleVoteAction('like'));
+            document.getElementById('btn-dislike').addEventListener('click', () => handleVoteAction('dislike'));
+            document.getElementById('btn-flip').addEventListener('click', toggleFlip);
+            document.getElementById('close-error').addEventListener('click', () => errorModal.classList.add('hidden'));
+        }
+
+        function showError(msg) {
+            errorMessage.textContent = msg;
+            errorModal.classList.remove('hidden');
+        }
+
+        function startVoting() {
+            screens.intro.classList.add('hidden');
+            screens.voting.classList.remove('hidden');
+            screens.voting.classList.add('flex');
+            renderCard();
+        }
+
+        function renderCard() {
+            if (currentIndex >= qaData.length) {
+                finishVoting();
+                return;
+            }
+
+            const item = qaData[currentIndex];
+            isFlipped = false;
+            isAnimating = false;
+
+            // Update Progress
+            progressText.textContent = `Вопрос ${currentIndex + 1} из ${qaData.length}`;
+            progressBar.style.width = `${((currentIndex) / qaData.length) * 100}%`;
+
+            // Create Card HTML
+            const cardHTML = `
+                <div id="active-card" class="card">
+                    <div class="card-inner w-full h-full">
+                        <!-- Front (Question) -->
+                        <div class="card-face p-6 flex flex-col">
+                            <span class="text-xs font-bold text-blue-600 uppercase tracking-wider mb-3">${item.category}</span>
+                            <div class="flex-1 flex items-center justify-center">
+                                <h3 class="text-xl font-bold text-center text-slate-800 leading-tight">
+                                    "${item.q}"
+                                </h3>
+                            </div>
+                            <div class="mt-auto text-center text-slate-400 text-sm flex flex-col items-center gap-1">
+                                <i class="fa-solid fa-hand-pointer text-lg animate-bounce"></i>
+                                <span>Нажмите, чтобы увидеть ответ</span>
+                            </div>
+                        </div>
+                        
+                        <!-- Back (Answer) -->
+                        <div class="card-face card-back p-6 flex flex-col relative border-blue-200 border-2">
+                             <div class="absolute top-4 right-4 text-blue-300">
+                                <i class="fa-solid fa-quote-right text-3xl"></i>
+                             </div>
+                             <span class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 border-b pb-2">Официальный ответ</span>
+                             <div class="flex-1 overflow-y-auto custom-scrollbar pr-2 text-slate-700 font-medium leading-relaxed">
+                                 ${item.a.replace(/\n/g, '<br><br>')}
+                             </div>
+                             <div class="mt-4 pt-3 border-t flex justify-between text-xs text-slate-400 font-medium">
+                                <span><i class="fa-solid fa-arrow-left mr-1"></i> Плохо</span>
+                                <span>Хорошо <i class="fa-solid fa-arrow-right ml-1"></i></span>
+                             </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            cardStack.innerHTML = cardHTML;
+            currentCardElement = document.getElementById('active-card');
+            
+            // Attach Events
+            setupDragEvents(currentCardElement);
+        }
+
+        function setupDragEvents(element) {
+            // Mouse Events
+            element.addEventListener('mousedown', dragStart);
+            document.addEventListener('mousemove', dragMove);
+            document.addEventListener('mouseup', dragEnd);
+
+            // Touch Events
+            element.addEventListener('touchstart', dragStart, {passive: false});
+            document.addEventListener('touchmove', dragMove, {passive: false});
+            document.addEventListener('touchend', dragEnd);
+        }
+
+        function dragStart(e) {
+            if (isAnimating) return;
+            
+            isDragging = true;
+            startTime = Date.now();
+            
+            if (e.type === 'touchstart') {
+                startX = e.touches[0].clientX;
+                startY = e.touches[0].clientY;
+            } else {
+                startX = e.clientX;
+                startY = e.clientY;
+                e.preventDefault(); // Prevent text selection on desktop
+            }
+            
+            currentCardElement.style.transition = 'none';
+        }
+
+        function dragMove(e) {
+            if (!isDragging) return;
+
+            if (e.type === 'touchmove') {
+                currentX = e.touches[0].clientX;
+                currentY = e.touches[0].clientY;
+            } else {
+                currentX = e.clientX;
+                currentY = e.clientY;
+            }
+
+            const deltaX = currentX - startX;
+            const deltaY = currentY - startY;
+            
+            // Calculate rotation based on X movement
+            const rotate = deltaX * 0.05; 
+            
+            // Apply transform
+            currentCardElement.style.transform = `translate(${deltaX}px, ${deltaY}px) rotate(${rotate}deg)`;
+        }
+
+        function dragEnd(e) {
+            if (!isDragging) return;
+            isDragging = false;
+            
+            const endTime = Date.now();
+            const timeElapsed = endTime - startTime;
+            
+            let finalX;
+            if (e.type === 'touchend') {
+                finalX = e.changedTouches[0].clientX;
+            } else {
+                finalX = e.clientX;
+            }
+            
+            const deltaX = finalX - startX;
+            
+            // If movement was very small and fast, treat as a click (flip)
+            if (Math.abs(deltaX) < 15 && timeElapsed < 300) {
+                currentCardElement.style.transition = 'transform 0.3s ease';
+                currentCardElement.style.transform = ''; // Reset position
+                toggleFlip();
+                return;
+            }
+
+            currentCardElement.style.transition = 'transform 0.5s ease-out, opacity 0.5s';
+
+            // Swipe Thresholds
+            const threshold = window.innerWidth * 0.25; // 25% of screen width
+
+            if (deltaX > threshold) {
+                // Swipe Right (Like)
+                handleVoteAction('like', true);
+            } else if (deltaX < -threshold) {
+                // Swipe Left (Dislike)
+                handleVoteAction('dislike', true);
+            } else {
+                // Snap back to center
+                currentCardElement.style.transform = 'translate(0px, 0px) rotate(0deg)';
+            }
+        }
+
+        function toggleFlip() {
+            if (!currentCardElement || isAnimating) return;
+            isFlipped = !isFlipped;
+            if (isFlipped) {
+                currentCardElement.classList.add('is-flipped');
+            } else {
+                currentCardElement.classList.remove('is-flipped');
+            }
+        }
+
+        async function handleVoteAction(voteType, isSwiped = false) {
+            if (isAnimating) return;
+            isAnimating = true;
+
+            const questionId = qaData[currentIndex].id;
+
+            // Animate out
+            if (currentCardElement) {
+                if (!isSwiped) {
+                     currentCardElement.style.transition = 'all 0.5s ease-out';
+                }
+                
+                if (voteType === 'like') {
+                    currentCardElement.classList.add('swipe-right');
+                } else {
+                    currentCardElement.classList.add('swipe-left');
+                }
+            }
+
+            // Save vote to DB in background
+            saveVote(questionId, voteType);
+
+            // Wait for animation, then next card
+            setTimeout(() => {
+                currentIndex++;
+                renderCard();
+            }, 300); // match transition time
+        }
+
+        async function saveVote(qId, vote) {
+            if (!db || !currentUser) {
+                console.log(`Локальное сохранение (БД недоступна): Q${qId} -> ${vote}`);
+                return; // Silently fail for local testing
+            }
+
+            try {
+                // RULE 1: Strict paths for public data
+                const votesRef = collection(db, 'artifacts', appId, 'public', 'data', 'mmt_votes');
+                await addDoc(votesRef, {
+                    questionId: qId,
+                    vote: vote,
+                    userId: currentUser.uid,
+                    timestamp: serverTimestamp()
+                });
+                console.log(`Голос записан: Q${qId} = ${vote}`);
+            } catch (error) {
+                console.error("Ошибка сохранения голоса:", error);
+            }
+        }
+
+        async function finishVoting() {
+            screens.voting.classList.add('hidden');
+            screens.voting.classList.remove('flex');
+            screens.results.classList.remove('hidden');
+            screens.results.classList.add('flex');
+            
+            progressBar.style.width = '100%';
+            progressText.textContent = 'Готово!';
+
+            await calculateAndDisplayResults();
+        }
+
+        async function calculateAndDisplayResults() {
+            const resultsList = document.getElementById('results-list');
+            const loader = document.getElementById('results-loader');
+            
+            // Initialize stats map
+            let stats = {};
+            qaData.forEach(item => {
+                stats[item.id] = { 
+                    question: item.q, 
+                    category: item.category,
+                    likes: 0, 
+                    dislikes: 0 
+                };
+            });
+
+            if (db && currentUser) {
+                try {
+                    // RULE 2: No Complex Queries. Fetch all, process locally.
+                    const votesRef = collection(db, 'artifacts', appId, 'public', 'data', 'mmt_votes');
+                    const querySnapshot = await getDocs(votesRef);
+                    
+                    querySnapshot.forEach((doc) => {
+                        const data = doc.data();
+                        if (stats[data.questionId]) {
+                            if (data.vote === 'like') stats[data.questionId].likes++;
+                            if (data.vote === 'dislike') stats[data.questionId].dislikes++;
+                        }
+                    });
+                } catch (error) {
+                    console.error("Ошибка загрузки результатов:", error);
+                    showError("Не удалось загрузить статистику голосов других пользователей.");
+                }
+            }
+
+            // Convert to array and calculate score
+            let rankedArray = Object.values(stats).map(item => {
+                const total = item.likes + item.dislikes;
+                // Calculate percentage of likes. If 0 votes, score is 0.
+                const score = total > 0 ? (item.likes / total) * 100 : 0; 
+                return { ...item, total, score };
+            });
+
+            // Sort: highest score first, then by total votes
+            rankedArray.sort((a, b) => {
+                if (b.score !== a.score) return b.score - a.score;
+                return b.total - a.total;
+            });
+
+            // Render Results
+            loader.classList.add('hidden');
+            resultsList.classList.remove('hidden');
+
+            let html = '';
+            rankedArray.forEach((item, index) => {
+                // Only show color formatting if there are actual votes
+                const hasVotes = item.total > 0;
+                let barColor = 'bg-slate-200';
+                let textColor = 'text-slate-500';
+                
+                if (hasVotes) {
+                    if (item.score >= 70) { barColor = 'bg-green-500'; textColor = 'text-green-600'; }
+                    else if (item.score >= 40) { barColor = 'bg-yellow-500'; textColor = 'text-yellow-600'; }
+                    else { barColor = 'bg-red-500'; textColor = 'text-red-600'; }
+                }
+
+                html += `
+                    <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex flex-col gap-2 relative overflow-hidden">
+                        
+                        <div class="flex justify-between items-start gap-2">
+                            <span class="text-xs font-bold text-slate-400 uppercase">${item.category}</span>
+                            <div class="flex items-center gap-2 text-xs font-medium">
+                                <span class="text-green-500"><i class="fa-solid fa-thumbs-up"></i> ${item.likes}</span>
+                                <span class="text-red-500"><i class="fa-solid fa-thumbs-down"></i> ${item.dislikes}</span>
+                            </div>
+                        </div>
+                        
+                        <h4 class="text-sm font-semibold text-slate-800 line-clamp-2" title="${item.question}">
+                            ${item.question}
+                        </h4>
+                        
+                        <div class="mt-1 flex items-center justify-between">
+                             <div class="w-full bg-slate-100 rounded-full h-2 mr-3">
+                                <div class="${barColor} h-2 rounded-full transition-all duration-1000" style="width: ${hasVotes ? item.score : 0}%"></div>
+                            </div>
+                            <span class="text-sm font-bold ${textColor} w-10 text-right">
+                                ${hasVotes ? Math.round(item.score) + '%' : '-'}
+                            </span>
+                        </div>
+                        
+                        ${index === 0 && hasVotes ? '<div class="absolute top-0 left-0 w-1 h-full bg-yellow-400"></div>' : ''}
+                        ${index === rankedArray.length - 1 && hasVotes ? '<div class="absolute top-0 left-0 w-1 h-full bg-red-500"></div>' : ''}
+                    </div>
+                `;
+            });
+
+            if (rankedArray.length === 0) {
+                html = '<p class="text-center text-slate-500">Нет данных для отображения.</p>';
+            }
+
+            resultsList.innerHTML = html;
+        }
+
+        // Initialize on load
+        window.addEventListener('DOMContentLoaded', initApp);
+
+    </script>
+</body>
+</html>
