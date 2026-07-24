@@ -12,11 +12,10 @@
         body {
             font-family: 'Inter', sans-serif;
             background-color: #f3f4f6;
-            overflow: hidden; /* Prevent scrolling during swipe */
-            touch-action: pan-y; /* Allow vertical scroll if needed, but control horizontal */
+            overflow: hidden;
+            touch-action: pan-y;
         }
 
-        /* 3D Flip Card Styles */
         .perspective-1000 {
             perspective: 1000px;
         }
@@ -54,7 +53,6 @@
             background-color: #f8fafc;
         }
 
-        /* Swipe Animations */
         .swipe-left {
             transform: translateX(-150vw) rotate(-30deg) !important;
             opacity: 0;
@@ -76,14 +74,13 @@
             cursor: grab;
             transition: transform 0.2s ease, opacity 0.2s ease;
             will-change: transform;
-            touch-action: none; /* Crucial for custom swipe */
+            touch-action: none;
         }
 
         .card:active {
             cursor: grabbing;
         }
 
-        /* Scrollbar for long answers */
         .custom-scrollbar::-webkit-scrollbar {
             width: 6px;
         }
@@ -187,17 +184,8 @@
 
     </div>
 
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, collection, addDoc, getDocs, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
-        // Environment variables provided by Canvas
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-mmt-app';
-        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
-        let db, auth, currentUser;
-
-        // The Q&A Data
+    <script>
+        // The Q&A Data (Оригинальные 23 вопроса)
         const qaData = [
             { id: 1, category: "Новые уроки/контент", q: "Когда появятся уроки с актуальными темами и без полного участия AI?", a: "В этом квартале тестируем новые методы создания уроков. Будут уроки для учеников высокого уровня по актуальным темам. Вы можете предлагать свои идеи в соответствующем канале ММТ. AI используется как инструмент, но человек контролирует весь процесс — уроки создаются с участием преподавателя." },
             { id: 2, category: "Новые уроки/контент", q: "Можно ли (реально) добавить программу по математике американской и европейской программы? или такой нет..?", a: "В данный момент пока не планируется. Весь текущий материал платформы охватывает именно программу в российских школах." },
@@ -245,30 +233,8 @@
         const errorModal = document.getElementById('error-modal');
         const errorMessage = document.getElementById('error-message');
 
-        async function initApp() {
-            try {
-                if (!firebaseConfig) {
-                    throw new Error("Конфигурация Firebase не найдена. Приложение работает в режиме предпросмотра без сохранения данных.");
-                }
-                const app = initializeApp(firebaseConfig);
-                db = getFirestore(app);
-                auth = getAuth(app);
-
-                // Auth
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    await signInWithCustomToken(auth, __initial_auth_token);
-                } else {
-                    await signInAnonymously(auth);
-                }
-                currentUser = auth.currentUser;
-                console.log("Успешная авторизация. ID:", currentUser.uid);
-
-            } catch (error) {
-                console.error("Firebase init error:", error);
-                showError(error.message);
-                // We allow the app to run locally without DB for testing if config is missing
-            }
-
+        function initApp() {
+            // Инициализация событий
             document.getElementById('start-btn').addEventListener('click', startVoting);
             document.getElementById('btn-like').addEventListener('click', () => handleVoteAction('like'));
             document.getElementById('btn-dislike').addEventListener('click', () => handleVoteAction('dislike'));
@@ -346,12 +312,10 @@
         }
 
         function setupDragEvents(element) {
-            // Mouse Events
             element.addEventListener('mousedown', dragStart);
             document.addEventListener('mousemove', dragMove);
             document.addEventListener('mouseup', dragEnd);
 
-            // Touch Events
             element.addEventListener('touchstart', dragStart, {passive: false});
             document.addEventListener('touchmove', dragMove, {passive: false});
             document.addEventListener('touchend', dragEnd);
@@ -369,7 +333,7 @@
             } else {
                 startX = e.clientX;
                 startY = e.clientY;
-                e.preventDefault(); // Prevent text selection on desktop
+                e.preventDefault(); 
             }
             
             currentCardElement.style.transition = 'none';
@@ -389,10 +353,8 @@
             const deltaX = currentX - startX;
             const deltaY = currentY - startY;
             
-            // Calculate rotation based on X movement
             const rotate = deltaX * 0.05; 
             
-            // Apply transform
             currentCardElement.style.transform = `translate(${deltaX}px, ${deltaY}px) rotate(${rotate}deg)`;
         }
 
@@ -412,27 +374,22 @@
             
             const deltaX = finalX - startX;
             
-            // If movement was very small and fast, treat as a click (flip)
             if (Math.abs(deltaX) < 15 && timeElapsed < 300) {
                 currentCardElement.style.transition = 'transform 0.3s ease';
-                currentCardElement.style.transform = ''; // Reset position
+                currentCardElement.style.transform = ''; 
                 toggleFlip();
                 return;
             }
 
             currentCardElement.style.transition = 'transform 0.5s ease-out, opacity 0.5s';
 
-            // Swipe Thresholds
-            const threshold = window.innerWidth * 0.25; // 25% of screen width
+            const threshold = window.innerWidth * 0.25; 
 
             if (deltaX > threshold) {
-                // Swipe Right (Like)
                 handleVoteAction('like', true);
             } else if (deltaX < -threshold) {
-                // Swipe Left (Dislike)
                 handleVoteAction('dislike', true);
             } else {
-                // Snap back to center
                 currentCardElement.style.transform = 'translate(0px, 0px) rotate(0deg)';
             }
         }
@@ -453,7 +410,6 @@
 
             const questionId = qaData[currentIndex].id;
 
-            // Animate out
             if (currentCardElement) {
                 if (!isSwiped) {
                      currentCardElement.style.transition = 'all 0.5s ease-out';
@@ -466,35 +422,22 @@
                 }
             }
 
-            // Save vote to DB in background
-            saveVote(questionId, voteType);
+            // Отправка голоса в Cloudflare D1
+            try {
+                await fetch('/api/vote', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ questionId: questionId, vote: voteType })
+                });
+            } catch (error) {
+                console.error("Ошибка при отправке голоса:", error);
+            }
 
-            // Wait for animation, then next card
+            // Ожидание анимации, затем следующий вопрос
             setTimeout(() => {
                 currentIndex++;
                 renderCard();
-            }, 300); // match transition time
-        }
-
-        async function saveVote(qId, vote) {
-            if (!db || !currentUser) {
-                console.log(`Локальное сохранение (БД недоступна): Q${qId} -> ${vote}`);
-                return; // Silently fail for local testing
-            }
-
-            try {
-                // RULE 1: Strict paths for public data
-                const votesRef = collection(db, 'artifacts', appId, 'public', 'data', 'mmt_votes');
-                await addDoc(votesRef, {
-                    questionId: qId,
-                    vote: vote,
-                    userId: currentUser.uid,
-                    timestamp: serverTimestamp()
-                });
-                console.log(`Голос записан: Q${qId} = ${vote}`);
-            } catch (error) {
-                console.error("Ошибка сохранения голоса:", error);
-            }
+            }, 300); 
         }
 
         async function finishVoting() {
@@ -513,7 +456,7 @@
             const resultsList = document.getElementById('results-list');
             const loader = document.getElementById('results-loader');
             
-            // Initialize stats map
+            // Инициализация локальной статистики
             let stats = {};
             qaData.forEach(item => {
                 stats[item.id] = { 
@@ -524,46 +467,47 @@
                 };
             });
 
-            if (db && currentUser) {
-                try {
-                    // RULE 2: No Complex Queries. Fetch all, process locally.
-                    const votesRef = collection(db, 'artifacts', appId, 'public', 'data', 'mmt_votes');
-                    const querySnapshot = await getDocs(votesRef);
+            try {
+                // Получение данных из Cloudflare D1
+                const response = await fetch('/api/results');
+                
+                if (response.ok) {
+                    const allVotes = await response.json();
                     
-                    querySnapshot.forEach((doc) => {
-                        const data = doc.data();
-                        if (stats[data.questionId]) {
-                            if (data.vote === 'like') stats[data.questionId].likes++;
-                            if (data.vote === 'dislike') stats[data.questionId].dislikes++;
+                    allVotes.forEach((v) => {
+                        // Обработка форматов question_id и questionId
+                        const qId = v.question_id || v.questionId;
+                        if (stats[qId]) {
+                            if (v.vote === 'like') stats[qId].likes++;
+                            if (v.vote === 'dislike') stats[qId].dislikes++;
                         }
                     });
-                } catch (error) {
-                    console.error("Ошибка загрузки результатов:", error);
-                    showError("Не удалось загрузить статистику голосов других пользователей.");
+                } else {
+                    console.error("Ошибка при получении результатов:", response.status);
                 }
+            } catch (error) {
+                console.error("Ошибка загрузки результатов:", error);
+                showError("Не удалось загрузить статистику голосов других пользователей.");
             }
 
-            // Convert to array and calculate score
+            // Расчет баллов и сортировка
             let rankedArray = Object.values(stats).map(item => {
                 const total = item.likes + item.dislikes;
-                // Calculate percentage of likes. If 0 votes, score is 0.
                 const score = total > 0 ? (item.likes / total) * 100 : 0; 
                 return { ...item, total, score };
             });
 
-            // Sort: highest score first, then by total votes
             rankedArray.sort((a, b) => {
                 if (b.score !== a.score) return b.score - a.score;
                 return b.total - a.total;
             });
 
-            // Render Results
+            // Отображение
             loader.classList.add('hidden');
             resultsList.classList.remove('hidden');
 
             let html = '';
             rankedArray.forEach((item, index) => {
-                // Only show color formatting if there are actual votes
                 const hasVotes = item.total > 0;
                 let barColor = 'bg-slate-200';
                 let textColor = 'text-slate-500';
@@ -611,7 +555,7 @@
             resultsList.innerHTML = html;
         }
 
-        // Initialize on load
+        // Запуск при загрузке страницы
         window.addEventListener('DOMContentLoaded', initApp);
 
     </script>
